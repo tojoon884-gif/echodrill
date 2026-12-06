@@ -2,6 +2,13 @@
 
 A video player for translation practice. It opens in **Free play** mode, where it works like a normal video player with English and Korean subtitles. Click **🎯 Practice** (or press M) to start practicing: EchoDrill shows a Korean line, waits while you say it in English, and then plays that line's clip from the video so you can check yourself. It also has A-B looping with `[` and `]`, like EverPlayer.
 
+## Download
+
+Ready-made builds are on the [Releases page](https://github.com/tojoon884-gif/echodrill/releases):
+
+- **Linux Mint 22 / Ubuntu 24.04:** download `echodrill_<version>_amd64.deb`, then run `sudo apt install ./echodrill_*.deb`. EchoDrill appears in the menu.
+- **Windows 10/11:** download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\bin\echodrill.exe`.
+
 ## Build (Ubuntu / Debian)
 
 ```bash

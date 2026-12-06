@@ -1,0 +1,49 @@
+name: Linux build
+
+# Builds the .deb package (Ubuntu 24.04 / Linux Mint 22) and uploads it.
+# Run it by hand (Actions tab -> Linux build -> Run workflow) or push a tag such as v0.1,
+# which also attaches the .deb to the GitHub release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools and Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ dpkg-dev qt6-base-dev qt6-multimedia-dev qt6-speech-dev \
+                                  libgl1-mesa-dev libxkbcommon-dev
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Create .deb
+        run: cpack --config build/CPackConfig.cmake -B dist
+
+      - name: Show package info
+        run: |
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echodrill-deb
+          path: dist/*.deb
+
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb

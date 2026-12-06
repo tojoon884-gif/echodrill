@@ -66,3 +66,32 @@ if(UNIX AND NOT APPLE)
                 DESTINATION share/icons/hicolor/${size}x${size}/apps RENAME echodrill.png)
     endforeach()
 endif()
+
+# ---------------------------------------------------------------------------
+# Debian / Ubuntu / Linux Mint package:
+#   cmake -B build-deb -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+#   cmake --build build-deb && cpack --config build-deb/CPackConfig.cmake -B dist
+# Result: dist/echodrill_<version>_amd64.deb  ->  sudo apt install ./dist/echodrill_*.deb
+# ---------------------------------------------------------------------------
+if(UNIX AND NOT APPLE)
+    set(CPACK_GENERATOR "DEB")
+    set(CPACK_PACKAGE_NAME "echodrill")
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+    set(CPACK_PACKAGE_CONTACT "Wonjoon Choi <tojoon884@gmail.com>")
+    set(CPACK_PACKAGE_VENDOR "Wonjoon Choi")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Korean to English speaking practice with video clips")
+    set(CPACK_PACKAGE_DESCRIPTION
+        "EchoDrill shows a Korean subtitle line, waits while you say it in English, then plays\n that line's clip from the video. It also works as a normal video player with Korean and\n English subtitles side by side and A-B looping.")
+    set(CPACK_STRIP_FILES TRUE)
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "education")
+    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+    set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/tojoon884-gif/echodrill")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)   # Qt library dependencies are found automatically
+    # video formats such as .avi (GStreamer backend) and the fallback Read voice
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS
+        "gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, espeak-ng")
+    set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)  # echodrill_<version>_<arch>.deb
+    include(CPack)
+endif()
+
