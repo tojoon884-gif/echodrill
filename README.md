@@ -121,5 +121,3 @@ wget https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/
 ```
 
 To use a different voice, put another `.onnx` file and its `.onnx.json` file in the same folder and pick it in **Voice → Choose Piper voice…**. **Voice → Which voice is used?** shows what EchoDrill found. Each spoken sentence is cached, so pressing Read again on the same line plays instantly.
-# echodrill
-# echodrill

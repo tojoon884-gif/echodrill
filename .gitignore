@@ -1,0 +1,9 @@
+# build output
+build/
+build-*/
+dist/
+
+# local files
+aqtinstall.log
+*.user
+CMakeLists.txt.user*

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EchoDrill
+Comment=See a Korean line, say it in English, then hear the original clip
+Exec=echodrill %f
+Icon=echodrill
+Terminal=false
+Categories=AudioVideo;Video;Player;Education;
+MimeType=video/mp4;video/x-matroska;video/x-msvideo;video/quicktime;video/webm;
