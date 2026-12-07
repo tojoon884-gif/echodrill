@@ -48,6 +48,28 @@ The result is `dist\EchoDrill\bin\echodrill.exe` with all the Qt files it needs.
 
 **Read on Windows:** If Piper isn't installed, Read uses the voices that come with Windows. For a human-like voice, download Piper for Windows (`piper_windows_amd64.zip` from the Piper releases page). Unzip it so that `piper\piper.exe` sits next to `echodrill.exe`, and put voice files (`.onnx` + `.onnx.json`) in a `piper-voices` folder next to `echodrill.exe`. **Voice → Which voice is used?** shows what EchoDrill found.
 
+## Dictionary: click a word
+
+Click any word in the English line. The video pauses, and a pop-up shows the word's Korean meanings and English definitions. Word forms are handled for you: "running" shows **run**, "went" shows **go**, and "saw" shows both the tool and **see**. The pop-up has three buttons:
+
+- **🔊 Speak:** says the word with the Read voice.
+- **★ Save:** adds the word to your list, together with the sentence it came from. Open the list with **Words → Word list…**.
+- **Naver ↗:** opens the word in the Naver English dictionary in your browser.
+
+Close the pop-up (click outside it or press Esc) and the video carries on.
+
+The dictionary works offline. Build it once:
+
+```bash
+python3 tools/build_dict.py              # English definitions + Korean meanings
+python3 tools/build_dict.py --no-korean  # English definitions only, much faster
+```
+
+- **English definitions** come from Open English WordNet 2025 (CC BY 4.0), an 11 MB download.
+- **Korean meanings and word forms** come from English Wiktionary via kaikki.org (CC BY-SA). This download is 2.9 GB. The script processes it as it downloads and keeps only what EchoDrill needs, which takes a while, but only once. Downloads resume if interrupted.
+- **Where it's saved:** `~/.local/share/EchoDrill/EchoDrill/dict/echodrill-dict.tsv`. **Words → Dictionary…** shows what was loaded.
+- **Checking it from a terminal:** `./build/dictionary_check <dictionary file> went running`.
+
 ## Subtitles
 
 When you open `Movie.avi`, EchoDrill loads every subtitle file named `Movie.*.srt|smi|sami|vtt` from the same folder:

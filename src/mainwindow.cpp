@@ -8,14 +8,22 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCryptographicHash>
+#include <QCursor>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QGuiApplication>
+#include <QHeaderView>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -26,6 +34,10 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QScreen>
+#include <QTableWidget>
+#include <QTextStream>
 #include <QSettings>
 #include <QShortcut>
 #include <QSlider>
@@ -40,8 +52,10 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 #include <QVideoWidget>
 #include <algorithm>
+#include <functional>
 
 #ifdef ECHODRILL_HAVE_QTTTS
 #include <QTextToSpeech>
@@ -132,9 +146,14 @@ void MainWindow::buildUi() {
 
     answer_ = new QLabel;
     answer_->setWordWrap(true);
-    answer_->setTextFormat(Qt::PlainText);
+    answer_->setTextFormat(Qt::RichText);   // each word is a link: click it for the dictionary
     answer_->setAlignment(Qt::AlignCenter);
-    answer_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    answer_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse);
+    answer_->setOpenExternalLinks(false);
+    answer_->setToolTip("Click a word to look it up");
+    connect(answer_, &QLabel::linkActivated, this, [this](const QString& link) {
+        if (link.startsWith("w:")) showWordPopup(QUrl::fromPercentEncoding(link.mid(2).toUtf8()));
+    });
     answer_->setStyleSheet("font-size:20pt; color:#ffd479; padding:4px;");
     answer_->setMinimumHeight(70);
 
@@ -273,7 +292,7 @@ void MainWindow::buildUi() {
     connect(hideVideo_, &QCheckBox::toggled, this, [this] { updateCover(); });
     connect(showEnglish_, &QCheckBox::toggled, this, [this](bool on) {
         if (mode_ == Mode::Free) updateFreeSubtitles(player_->position());
-        else if (revealed_ && cur_ >= 0) answer_->setText(on ? rangeText(true) : QString());
+        else if (revealed_ && cur_ >= 0) setAnswer(on ? rangeText(true) : QString());
     });
     connect(repeatClip_, &QCheckBox::toggled, this, [this](bool on) {
         if (mode_ == Mode::Practice && revealed_) loopRepeat_ = on;
@@ -358,8 +377,43 @@ void MainWindow::buildMenus() {
     file->addSeparator();
     act(file, "&Quit", [this] { close(); }, QKeySequence::Quit);
 
+    auto* words = menuBar()->addMenu("&Words");
+    act(words, "&Word list…", [this] { showWordList(); });
+    act(words, "&Dictionary…", [this] { showDictionaryInfo(); });
+
     auto* voice = menuBar()->addMenu("&Voice");
     act(voice, "Choose &Piper voice…", [this] { choosePiperVoice(); });
+
+    // Read volume: a slider right inside the menu, relative to the video's volume
+    {
+        voiceVolume_ = std::clamp(QSettings().value("options/voiceVolume", 60).toInt(), 0, 100);
+        auto* box = new QWidget;
+        auto* row = new QHBoxLayout(box);
+        row->setContentsMargins(28, 4, 12, 4);
+        auto* name = new QLabel("Read volume");
+        auto* slider = new QSlider(Qt::Horizontal);
+        auto* value = new QLabel(QString("%1%").arg(voiceVolume_));
+        slider->setRange(0, 100);
+        slider->setValue(voiceVolume_);
+        slider->setFixedWidth(140);
+        slider->setToolTip("Loudness of the Read voice compared with the video");
+        value->setMinimumWidth(36);
+        row->addWidget(name);
+        row->addWidget(slider);
+        row->addWidget(value);
+        connect(slider, &QSlider::valueChanged, this, [this, value](int v) {
+            voiceVolume_ = v;
+            value->setText(QString("%1%").arg(v));
+            if (ttsAudio_) ttsAudio_->setVolume(readLinear());
+#ifdef ECHODRILL_HAVE_QTTTS
+            if (tts_) tts_->setVolume(readLevel());
+#endif
+        });
+        auto* wa = new QWidgetAction(this);
+        wa->setDefaultWidget(box);
+        voice->addAction(wa);
+        voice->addSeparator();
+    }
     act(voice, "&Which voice is used?", [this] {
         const QString exe = piperExe(), model = piperModel();
         QString msg;
@@ -401,6 +455,7 @@ void MainWindow::buildMenus() {
             "  \\\tClear the loop\n"
             "  L\tContinue: play on past B, keeping A and B\n\n"
             "Both modes\n"
+            "  Click a word\tLook it up (English line)\n"
             "  ↑ / ↓\tVolume up / down\n"
             "  M\tSwitch Practice / Free play\n"
             "  - / =\tSlower / faster\n"
@@ -649,7 +704,7 @@ void MainWindow::showRange(int first, int last) {
 void MainWindow::reveal() {
     if (mode_ != Mode::Practice || cur_ < 0) return;
     revealed_ = true;
-    answer_->setText(showEnglish_->isChecked() ? rangeText(true) : QString());
+    setAnswer(showEnglish_->isChecked() ? rangeText(true) : QString());
     revealBtn_->setText("Replay (Space)");
     updateCover();
     loopRepeat_ = repeatClip_->isChecked();
@@ -751,6 +806,10 @@ void MainWindow::readEnglish() {
         statusBar()->showMessage("No English sentence here to read.", 4000);
         return;
     }
+    speakText(text);
+}
+
+void MainWindow::speakText(const QString& text) {
     // pause the movie so the two voices don't overlap
     if (player_->playbackState() == QMediaPlayer::PlayingState) player_->pause();
     const double speed = speed_->currentData().toDouble();  // follow the speed setting
@@ -762,7 +821,7 @@ void MainWindow::readEnglish() {
     if (!tts_ && !QTextToSpeech::availableEngines().isEmpty()) {
         tts_ = new QTextToSpeech(this);
         tts_->setLocale(QLocale(QLocale::English, QLocale::UnitedStates));
-        tts_->setVolume(volume_->value() / 100.0);
+        tts_->setVolume(readLevel());
     }
     if (tts_ && tts_->state() != QTextToSpeech::Error) {
         tts_->stop();
@@ -786,7 +845,7 @@ void MainWindow::readEnglish() {
     // Windows' built-in voices through PowerShell (System.Speech); the text goes in on stdin,
     // so quotes in the sentence can't break the command.
     const int rate = int(std::clamp((speed - 1.0) * 10, -10.0, 10.0));
-    const int vol = muted_ ? 0 : volume_->value();
+    const int vol = int(100 * readLevel());
     prog = "powershell";
     args << "-NoProfile" << "-NonInteractive" << "-Command"
          << QString("Add-Type -AssemblyName System.Speech; "
@@ -796,11 +855,13 @@ void MainWindow::readEnglish() {
 #else
     if (const QString esp = QStandardPaths::findExecutable("espeak-ng"); !esp.isEmpty()) {
         prog = esp;
-        args << "-v" << "en-us" << "-s" << QString::number(int(160 * speed)) << text;
+        args << "-v" << "en-us" << "-s" << QString::number(int(160 * speed))
+             << "-a" << QString::number(int(100 * readLevel())) << text;   // amplitude, 100 = normal
     } else if (const QString spd = QStandardPaths::findExecutable("spd-say"); !spd.isEmpty()) {
         QProcess::execute(spd, {"-C"});  // cancel anything still speaking
         prog = spd;
         args << "-l" << "en" << "-r" << QString::number(int(std::clamp((speed - 1.0) * 100, -100.0, 100.0)))
+             << "-i" << QString::number(int(readLevel() * 200 - 100))   // -100..100
              << text;
     } else {
         QMessageBox::information(this, "Read",
@@ -946,7 +1007,7 @@ void MainWindow::playTtsFile(const QString& wav, double speed) {
         ttsPlayer_ = new QMediaPlayer(this);
         ttsAudio_ = new QAudioOutput(this);
         ttsPlayer_->setAudioOutput(ttsAudio_);
-        ttsAudio_->setVolume(audio_->volume());
+        ttsAudio_->setVolume(readLinear());
         ttsAudio_->setMuted(muted_);
     }
     ttsPlayer_->stop();
@@ -1057,9 +1118,9 @@ void MainWindow::applyVolume(int v) {
     // the slider is in perceived loudness; the audio output wants a linear factor
     const float lin = QAudio::convertVolume(v / 100.0f, QAudio::LogarithmicVolumeScale, QAudio::LinearVolumeScale);
     audio_->setVolume(lin);
-    if (ttsAudio_) ttsAudio_->setVolume(lin);  // the Read voice follows the slider too
+    if (ttsAudio_) ttsAudio_->setVolume(readLinear());  // the Read voice follows the slider too
 #ifdef ECHODRILL_HAVE_QTTTS
-    if (tts_) tts_->setVolume(v / 100.0);
+    if (tts_) tts_->setVolume(readLevel());
 #endif
     if (muted_ && v > 0 && volume_->isSliderDown()) toggleMute();  // dragging the slider unmutes
     const bool silent = muted_ || v == 0;
@@ -1100,7 +1161,7 @@ void MainWindow::updateFreeSubtitles(qint64 pos) {
         if (pos < it->endMs) {
             cur_ = int(it - items_.begin());  // so H marks the line on screen
             prompt_->setText(q(it->korean));
-            answer_->setText(showEnglish_->isChecked() ? q(it->english) : QString());
+            setAnswer(showEnglish_->isChecked() ? q(it->english) : QString());
             return;
         }
     }
@@ -1176,6 +1237,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     s.setValue("options/repeatClip", repeatClip_->isChecked());
     s.setValue("options/speedIndex", speed_->currentIndex());
     s.setValue("options/volume", volume_->value());
+    s.setValue("options/voiceVolume", voiceVolume_);
     s.setValue("lastVideo", videoPath_);
     e->accept();
 }
@@ -1211,4 +1273,276 @@ QString MainWindow::fmt(qint64 ms) {
     if (ms < 0) ms = 0;
     const qint64 s = ms / 1000;
     return QString("%1:%2.%3").arg(s / 60).arg(s % 60, 2, 10, QChar('0')).arg((ms % 1000) / 100);
+}
+
+// ---------------------------------------------------------------- dictionary
+
+static QString fromStd(const std::string& s) { return QString::fromUtf8(s.data(), int(s.size())); }
+
+// The English line as rich text where every word is a link "w:<word>".
+QString MainWindow::linkify(const QString& english) const {
+    static const QRegularExpression word("[A-Za-z]+(?:['’][A-Za-z]+)*");
+    auto plain = [](const QString& t) { return t.toHtmlEscaped().replace('\n', "<br>"); };
+    QString out;
+    int last = 0;
+    for (auto it = word.globalMatch(english); it.hasNext();) {
+        const auto m = it.next();
+        out += plain(english.mid(last, m.capturedStart() - last));
+        const QString w = m.captured();
+        out += "<a href=\"w:" + QString::fromUtf8(QUrl::toPercentEncoding(w)) +
+               "\" style=\"color:#ffd479; text-decoration:none;\">" + w.toHtmlEscaped() + "</a>";
+        last = m.capturedEnd();
+    }
+    return out + plain(english.mid(last));
+}
+
+void MainWindow::setAnswer(const QString& english) {
+    answer_->setText(english.isEmpty() ? QString() : linkify(english));
+}
+
+// The dictionary file made by tools/build_dict.py, opened the first time a word is clicked.
+bool MainWindow::ensureDictionary() {
+    if (dict_.isOpen()) return true;
+    const QString name = "dict/echodrill-dict.tsv";
+    QStringList paths = {QSettings().value("dict/path").toString(),
+                         QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" + name,
+                         QCoreApplication::applicationDirPath() + "/" + name,
+                         QCoreApplication::applicationDirPath() + "/../" + name};
+    for (const QString& p : paths) {
+        if (p.isEmpty() || !QFileInfo::exists(p)) continue;
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const bool ok = dict_.open(QFile::encodeName(p).toStdString());
+        QGuiApplication::restoreOverrideCursor();
+        if (ok) {
+            statusBar()->showMessage(QString("Dictionary: %1 words").arg(dict_.size()), 4000);
+            return true;
+        }
+    }
+    return false;
+}
+
+void MainWindow::showDictionaryInfo() {
+    const QString where = QDir::toNativeSeparators(
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/dict/echodrill-dict.tsv");
+    if (ensureDictionary()) {
+        QMessageBox::information(this, "Dictionary",
+            QString("Loaded %1 words from\n%2\n\nEnglish definitions: Open English WordNet (CC BY 4.0)\n"
+                    "Korean meanings: English Wiktionary via kaikki.org (CC BY-SA)")
+                .arg(dict_.size()).arg(QDir::toNativeSeparators(fromStd(dict_.path()))));
+        return;
+    }
+    QMessageBox::information(this, "Dictionary",
+        "No dictionary installed yet.\n\nBuild it once (needs internet; the Korean data is a 2.9 GB "
+        "download that is processed as it arrives):\n\n"
+        "    python3 tools/build_dict.py\n\n"
+        "For English definitions only (11 MB download):\n\n"
+        "    python3 tools/build_dict.py --no-korean\n\n"
+        "The dictionary is saved to:\n" + where);
+}
+
+void MainWindow::showWordPopup(const QString& word) {
+    const bool wasPlaying = player_->playbackState() == QMediaPlayer::PlayingState;
+    if (wasPlaying) player_->pause();
+
+    auto* pop = new QFrame(this, Qt::Popup);
+    pop->setAttribute(Qt::WA_DeleteOnClose);
+    pop->setObjectName("wordPopup");
+    pop->setStyleSheet("#wordPopup { background:#262626; border:1px solid #5a5a5a; border-radius:6px; }"
+                       "QLabel { color:#e8e8e8; }"
+                       "QPushButton { padding:4px 10px; }");
+    auto* lay = new QVBoxLayout(pop);
+    lay->setContentsMargins(14, 10, 14, 10);
+    lay->setSpacing(6);
+
+    auto addLabel = [&](const QString& html) {
+        auto* l = new QLabel(html);
+        l->setTextFormat(Qt::RichText);
+        l->setWordWrap(true);
+        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        l->setMaximumWidth(460);
+        lay->addWidget(l);
+        return l;
+    };
+
+    Dictionary::Entry entry;
+    const bool haveDict = ensureDictionary();
+    if (haveDict) entry = dict_.lookup(word.toStdString());
+
+    QString lemma = word;               // word to speak / save: the dictionary form
+    QString shortMeaning;               // first meaning, for the word list
+    if (!haveDict) {
+        addLabel("<span style='font-size:15pt; color:#ffd479;'><b>" + word.toHtmlEscaped() + "</b></span>");
+        addLabel("<span style='color:#aaa;'>No dictionary installed yet.<br>See <b>Words → Dictionary…</b> "
+                 "for how to build it.</span>");
+    } else if (!entry.found) {
+        addLabel("<span style='font-size:15pt; color:#ffd479;'><b>" + word.toHtmlEscaped() + "</b></span>");
+        addLabel("<span style='color:#aaa;'>Not in the dictionary.</span>");
+    } else {
+        lemma = fromStd(entry.meanings.front().word);
+        for (std::size_t i = 0; i < entry.meanings.size(); ++i) {
+            const auto& m = entry.meanings[i];
+            QString head = "<span style='font-size:15pt; color:#ffd479;'><b>" + fromStd(m.word).toHtmlEscaped() +
+                           "</b></span>";
+            if (i == 0 && fromStd(m.word) != word.toLower())
+                head += "  <span style='color:#999;'>(" + word.toHtmlEscaped() + ")</span>";
+            if (i > 0) head = "<span style='color:#999;'>a form of</span>  " + head;
+            addLabel(head);
+            if (!m.korean.empty()) {
+                QStringList ko;
+                for (const auto& k : m.korean) ko << fromStd(k).toHtmlEscaped();
+                addLabel("<span style='color:#9fe1cb; font-size:12pt;'>" + ko.join("<br>") + "</span>");
+                if (shortMeaning.isEmpty()) shortMeaning = fromStd(m.korean.front());
+            }
+            if (!m.english.empty()) {
+                QString en;
+                int n = 0;
+                for (const auto& d : m.english) {
+                    if (++n > 6) break;
+                    const QString t = fromStd(d);
+                    const int sp = t.indexOf(' ');     // "n. definition" -> italic part of speech
+                    en += QString("%1. <i style='color:#999;'>%2</i> %3<br>")
+                              .arg(n).arg(t.left(sp).toHtmlEscaped(), t.mid(sp + 1).toHtmlEscaped());
+                }
+                addLabel("<span style='font-size:10.5pt;'>" + en + "</span>");
+                if (shortMeaning.isEmpty()) shortMeaning = fromStd(m.english.front());
+            }
+        }
+    }
+
+    auto* row = new QHBoxLayout;
+    auto* speak = new QPushButton("🔊 Speak");
+    auto* save = new QPushButton("★ Save");
+    auto* naver = new QPushButton("Naver ↗");
+    speak->setToolTip("Hear the word");
+    save->setToolTip("Add to your word list (Words → Word list…)");
+    naver->setToolTip("Open the Naver English dictionary in your browser");
+    for (auto* b : {speak, save, naver}) {
+        b->setFocusPolicy(Qt::NoFocus);
+        row->addWidget(b);
+    }
+    row->addStretch();
+    lay->addLayout(row);
+
+    connect(speak, &QPushButton::clicked, this, [this, lemma] { speakText(lemma); });
+    connect(save, &QPushButton::clicked, this, [this, save, lemma, shortMeaning] {
+        saveWord(lemma, shortMeaning);
+        save->setText("★ Saved");
+        save->setEnabled(false);
+    });
+    connect(naver, &QPushButton::clicked, this, [word] {
+        QDesktopServices::openUrl(QUrl("https://en.dict.naver.com/#/search?query=" +
+                                       QString::fromUtf8(QUrl::toPercentEncoding(word))));
+    });
+    // carry on playing when the pop-up closes (click outside or Esc)
+    connect(pop, &QObject::destroyed, player_, [player = player_, wasPlaying] {
+        if (wasPlaying) player->play();
+    });
+
+    // place it just above the mouse, kept on screen
+    pop->adjustSize();
+    const QPoint mouse = QCursor::pos();
+    QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
+    if (QScreen* s = QGuiApplication::screenAt(mouse)) screen = s->availableGeometry();
+    QPoint p(mouse.x() - pop->width() / 2, mouse.y() - pop->height() - 14);
+    if (p.y() < screen.top()) p.setY(mouse.y() + 20);
+    p.setX(std::clamp(p.x(), screen.left() + 4, std::max(screen.left() + 4, screen.right() - pop->width() - 4)));
+    p.setY(std::clamp(p.y(), screen.top() + 4, std::max(screen.top() + 4, screen.bottom() - pop->height() - 4)));
+    pop->move(p);
+    pop->show();
+}
+
+// ---------------------------------------------------------------- word list
+
+QString MainWindow::wordListPath() const {
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/wordlist.tsv";
+}
+
+// word \t meaning \t sentence \t video \t date
+void MainWindow::saveWord(const QString& word, const QString& meaning) {
+    QDir().mkpath(QFileInfo(wordListPath()).path());
+    QFile f(wordListPath());
+    if (!f.open(QIODevice::Append | QIODevice::Text)) {
+        statusBar()->showMessage("Cannot write " + wordListPath(), 6000);
+        return;
+    }
+    auto clean = [](QString t) { return t.replace('\t', ' ').replace('\n', ' ').trimmed(); };
+    QTextStream out(&f);
+    out.setEncoding(QStringConverter::Utf8);
+    out << clean(word) << '\t' << clean(meaning) << '\t' << clean(currentEnglish()) << '\t'
+        << QFileInfo(videoPath_).fileName() << '\t' << QDate::currentDate().toString(Qt::ISODate) << '\n';
+    statusBar()->showMessage("★ Saved \"" + word + "\" to your word list", 4000);
+}
+
+void MainWindow::showWordList() {
+    QList<QStringList> rows;
+    QFile f(wordListPath());
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QTextStream in(&f);
+        in.setEncoding(QStringConverter::Utf8);
+        while (!in.atEnd()) {
+            QStringList cols = in.readLine().split('\t');
+            if (cols.size() < 2 || cols[0].isEmpty()) continue;
+            while (cols.size() < 5) cols << QString();
+            rows << cols;
+        }
+    }
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(QString("Word list (%1)").arg(rows.size()));
+    dlg.resize(900, 520);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* table = new QTableWidget(int(rows.size()), 4);
+    table->setHorizontalHeaderLabels({"Word", "Meaning", "Sentence", "Video"});
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table->verticalHeader()->setVisible(false);
+    for (int r = 0; r < int(rows.size()); ++r)
+        for (int c = 0; c < 4; ++c) table->setItem(r, c, new QTableWidgetItem(rows[r][c]));
+    table->resizeColumnsToContents();
+    table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    lay->addWidget(new QLabel("Double-click a word to hear it. Saved in " +
+                              QDir::toNativeSeparators(wordListPath())));
+    lay->addWidget(table);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    auto* remove = buttons->addButton("Remove selected", QDialogButtonBox::ActionRole);
+    lay->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    connect(table, &QTableWidget::cellDoubleClicked, this, [this, table](int r, int) {
+        speakText(table->item(r, 0)->text());
+    });
+    connect(remove, &QPushButton::clicked, &dlg, [&] {
+        QList<int> sel;
+        for (const auto& idx : table->selectionModel()->selectedRows()) sel << idx.row();
+        std::sort(sel.begin(), sel.end(), std::greater<int>());
+        for (int r : sel) {
+            table->removeRow(r);
+            rows.removeAt(r);
+        }
+        QFile out(wordListPath());
+        if (out.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+            QTextStream ts(&out);
+            ts.setEncoding(QStringConverter::Utf8);
+            for (const auto& cols : rows) ts << cols.join('\t') << '\n';
+        }
+        dlg.setWindowTitle(QString("Word list (%1)").arg(rows.size()));
+    });
+    dlg.exec();
+}
+
+// ---------------------------------------------------------------- Read voice volume
+
+// main volume x Read volume, 0..1 (speech engines that take a plain level)
+double MainWindow::readLevel() const {
+    if (muted_) return 0.0;
+    return (volume_->value() / 100.0) * (voiceVolume_ / 100.0);
+}
+
+// the same for QAudioOutput, which wants a linear factor (both sliders are perceived loudness)
+float MainWindow::readLinear() const {
+    auto lin = [](float v) {
+        return QAudio::convertVolume(v, QAudio::LogarithmicVolumeScale, QAudio::LinearVolumeScale);
+    };
+    return lin(volume_->value() / 100.0f) * lin(voiceVolume_ / 100.0f);
 }

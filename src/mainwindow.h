@@ -7,6 +7,7 @@
 #include <QString>
 #include <vector>
 
+#include "dictionary.h"
 #include "subtitles.h"
 
 class QAudioOutput;
@@ -63,6 +64,17 @@ private:
     void step(int dir);
     void toggleHard();
     void readEnglish();  // text-to-speech of the current English line
+    void speakText(const QString& text);
+
+    // dictionary: click a word in the English line
+    void setAnswer(const QString& english);          // shows the English line with clickable words
+    QString linkify(const QString& english) const;
+    void showWordPopup(const QString& word);
+    bool ensureDictionary();
+    void showDictionaryInfo();
+    QString wordListPath() const;
+    void saveWord(const QString& word, const QString& meaning);
+    void showWordList();
     bool speakWithPiper(const QString& text, double speed);
     void playTtsFile(const QString& wav, double speed);
     void choosePiperVoice();
@@ -102,6 +114,7 @@ private:
     // practice panel
     QLabel* prompt_ = nullptr;
     QLabel* answer_ = nullptr;
+    Dictionary dict_;
     QListWidget* list_ = nullptr;
     QPushButton* freeBtn_ = nullptr;
     QPushButton* practiceBtn_ = nullptr;
@@ -153,4 +166,7 @@ private:
     bool loopRepeat_ = false;  // true: jump back to A at B; false: pause at B
     bool continue_ = false;    // Free play: A and B kept, but playback goes on past B
     bool muted_ = false;
+    int voiceVolume_ = 60;   // Read voice loudness relative to the video, in %
+    double readLevel() const;   // 0..1 for speech engines (main volume x Read volume)
+    float readLinear() const;   // the same as a linear factor for QAudioOutput
 };

@@ -18,6 +18,8 @@ add_executable(echodrill
     src/main.cpp
     src/mainwindow.cpp
     src/mainwindow.h
+    src/dictionary.cpp
+    src/dictionary.h
 )
 target_link_libraries(echodrill PRIVATE subtitles Qt6::Widgets Qt6::Multimedia Qt6::MultimediaWidgets)
 
@@ -40,6 +42,9 @@ if(WIN32)
     set_target_properties(echodrill PROPERTIES WIN32_EXECUTABLE ON)
     target_sources(echodrill PRIVATE icons/echodrill.rc)  # icon for echodrill.exe in Explorer
 endif()
+
+# Command-line dictionary lookup: ./dictionary_check DICT.tsv went running I'm
+add_executable(dictionary_check tests/dictionary_check.cpp src/dictionary.cpp)
 
 # Command-line check: ./subtitle_check video.srt video.ko.srt
 add_executable(subtitle_check tests/subtitle_check.cpp)
