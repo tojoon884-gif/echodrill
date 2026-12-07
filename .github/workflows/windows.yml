@@ -34,11 +34,14 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      # windeployqt copies the Qt DLLs and plugins (FFmpeg video backend, TextToSpeech).
       - name: Collect echodrill.exe with Qt DLLs
-        run: cmake --install build --prefix dist/EchoDrill
-
-      - name: Add README
-        run: Copy-Item README.md dist/EchoDrill/
+        run: |
+          New-Item -ItemType Directory -Force dist/EchoDrill | Out-Null
+          Copy-Item build/echodrill.exe dist/EchoDrill/
+          Copy-Item README.md dist/EchoDrill/
+          & "$env:QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations --compiler-runtime dist/EchoDrill/echodrill.exe
+          Get-ChildItem -Recurse dist/EchoDrill | Select-Object FullName
 
       - name: Zip
         run: Compress-Archive -Path dist/EchoDrill -DestinationPath EchoDrill-windows-x64.zip
