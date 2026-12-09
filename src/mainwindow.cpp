@@ -42,6 +42,7 @@
 #include <QShortcut>
 #include <QSlider>
 #include <QProcess>
+#include <QProxyStyle>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QSplitter>
@@ -62,6 +63,16 @@
 #endif
 
 namespace {
+// Lets a click anywhere on a slider jump straight there (instead of stepping a page).
+class JumpClickStyle : public QProxyStyle {
+public:
+    int styleHint(StyleHint hint, const QStyleOption* opt = nullptr, const QWidget* w = nullptr,
+                  QStyleHintReturn* ret = nullptr) const override {
+        if (hint == QStyle::SH_Slider_AbsoluteSetButtons) return Qt::LeftButton;
+        return QProxyStyle::styleHint(hint, opt, w, ret);
+    }
+};
+
 constexpr qint64 kPreRollMs = 150;   // start the clip a little early
 constexpr qint64 kPostRollMs = 350;  // and let it run a little past the line
 const QStringList kSubtitleSuffixes = {"srt", "smi", "sami", "vtt"};
@@ -244,7 +255,12 @@ void MainWindow::buildUi() {
 
     seek_ = new QSlider(Qt::Horizontal);
     seek_->setFocusPolicy(Qt::NoFocus);
+    auto* seekStyle = new JumpClickStyle;  // click the bar to move the play point there
+    seekStyle->setParent(seek_);
+    seek_->setStyle(seekStyle);
     connect(seek_, &QSlider::sliderMoved, this, [this](int v) { player_->setPosition(v); });
+    // a click (with no drag) only moves the handle: seek when the button is released
+    connect(seek_, &QSlider::sliderReleased, this, [this] { jump(seek_->value()); });
     time_ = new QLabel("0:00 / 0:00");
     speed_ = new QComboBox;
     speed_->setFocusPolicy(Qt::NoFocus);
