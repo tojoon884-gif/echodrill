@@ -97,6 +97,7 @@ private:
     void onTick();
     void jump(qint64 pos);  // seek, and ignore loop checks briefly while the backend catches up
     void updateFreeSubtitles(qint64 pos);
+    void toggleKorean();  // Free play: show/hide the Korean subtitle
     void updateStatus();
     void updateCover();
     void saveProgress();
@@ -166,6 +167,7 @@ private:
     bool loopRepeat_ = false;  // true: jump back to A at B; false: pause at B
     bool continue_ = false;    // Free play: A and B kept, but playback goes on past B
     bool muted_ = false;
+    bool hideKorean_ = false;  // Free play: Korean subtitle hidden (double-click the left pane)
     int voiceVolume_ = 60;   // Read voice loudness relative to the video, in %
     double readLevel() const;   // 0..1 for speech engines (main volume x Read volume)
     float readLinear() const;   // the same as a linear factor for QAudioOutput

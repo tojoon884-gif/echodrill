@@ -102,6 +102,7 @@ You can also load a subtitle file from **File → Load English/Korean subtitle�
 | M | Switch to Free play | Switch to Practice |
 | `-` `=` | Slower / faster | Slower / faster |
 | F11, double-click video / Esc | Full screen / leave full screen | Full screen / leave full screen |
+| Double-click Korean subtitle (left) | — | Hide / show the Korean subtitle |
 
 In Free play the button row works like EverPlayer: **Set A [**, **Set B ]**, **Clear \\** and **Continue (L)**. After you set them, the A and B buttons show their times. In Practice mode those buttons are replaced by **★ Hard**.
 

@@ -114,6 +114,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     repeatClip_->setChecked(s.value("options/repeatClip", false).toBool());
     speed_->setCurrentIndex(s.value("options/speedIndex", 3).toInt());
     volume_->setValue(s.value("options/volume", 80).toInt());
+    hideKorean_ = s.value("options/hideKorean", false).toBool();
     applyVolume(volume_->value());
     hardBtn_->setVisible(false);  // starts in Free play: loop buttons instead of ★
     setWindowTitle("EchoDrill");
@@ -515,6 +516,11 @@ void MainWindow::toggleFullscreen() {
 bool MainWindow::eventFilter(QObject* obj, QEvent* e) {
     if (e->type() == QEvent::MouseButtonDblClick && isActiveWindow()) {
         auto* me = static_cast<QMouseEvent*>(e);
+        // Free play: double-click the Korean pane to hide/show the Korean subtitle
+        if (obj == prompt_ && me->button() == Qt::LeftButton && mode_ == Mode::Free) {
+            toggleKorean();
+            return true;
+        }
         const QPoint p = videoStack_->mapFromGlobal(me->globalPosition().toPoint());
         if (me->button() == Qt::LeftButton && videoStack_->isVisible() && videoStack_->rect().contains(p)) {
             if (!fullscreenClock_.isValid() || fullscreenClock_.elapsed() > 400) {
@@ -1160,13 +1166,26 @@ void MainWindow::updateFreeSubtitles(qint64 pos) {
         --it;
         if (pos < it->endMs) {
             cur_ = int(it - items_.begin());  // so H marks the line on screen
-            prompt_->setText(q(it->korean));
+            prompt_->setText(hideKorean_ ? QString() : q(it->korean));
+            // the sentence list on the right follows the video
+            if (list_->currentRow() != cur_ && cur_ < list_->count()) {
+                list_->setCurrentRow(cur_);
+                list_->scrollToItem(list_->currentItem(), QAbstractItemView::PositionAtCenter);
+            }
             setAnswer(showEnglish_->isChecked() ? q(it->english) : QString());
             return;
         }
     }
     prompt_->clear();
     answer_->clear();
+}
+
+void MainWindow::toggleKorean() {
+    hideKorean_ = !hideKorean_;
+    QSettings().setValue("options/hideKorean", hideKorean_);
+    updateFreeSubtitles(player_->position());
+    statusBar()->showMessage(hideKorean_ ? "Korean subtitle hidden — double-click the left pane to show it again"
+                                         : "Korean subtitle shown", 4000);
 }
 
 // ---------------------------------------------------------------- status / persistence
