@@ -4,10 +4,13 @@ A video player for translation practice. It opens in **Free play** mode, where i
 
 ## Download
 
-Ready-made builds are on the [Releases page](https://github.com/tojoon884-gif/echodrill/releases):
+Ready-made builds are on the [latest release](https://github.com/tojoon884-gif/echodrill/releases/latest):
 
+- **Windows 10/11 (recommended):** download `EchoDrill-Setup-<version>.exe` and run it. It installs EchoDrill together with the English–Korean dictionary and the Piper voice, so click-a-word and **🔊 Read** work right away, offline. You can leave out the dictionary or Piper during setup, and tick the optional Lessac voice, which setup downloads. The installer isn't signed, so if Windows says "Windows protected your PC", click **More info → Run anyway**.
+- **Windows 10/11, without installing:** download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\echodrill.exe`. This is EchoDrill only. Add the dictionary and Piper yourself (see [Dictionary](#dictionary-click-a-word) and [Windows](#windows)).
 - **Linux Mint 22 / Ubuntu 24.04:** download `echodrill_<version>_amd64.deb`, then run `sudo apt install ./echodrill_*.deb`. EchoDrill appears in the menu.
-- **Windows 10/11:** download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\bin\echodrill.exe`.
+
+To make English subtitles from a video, use [SubMaker](https://github.com/tojoon884-gif/submaker).
 
 ## Build (Ubuntu / Debian)
 
@@ -45,6 +48,8 @@ build-windows.bat
 ```
 
 The result is `dist\EchoDrill\bin\echodrill.exe` with all the Qt files it needs. Copy the whole `dist\EchoDrill` folder to use it on another PC. Video plays through Qt's built-in FFmpeg, so `.avi` files need no extra codecs.
+
+**Windows installer:** `installer\make-installer.ps1` builds `EchoDrill-Setup-<version>.exe` with Inno Setup from the release zip, the dictionary, Piper and the LJSpeech voice. The script's header lists what to download first.
 
 **Read on Windows:** If Piper isn't installed, Read uses the voices that come with Windows. For a human-like voice, download Piper for Windows (`piper_windows_amd64.zip` from the Piper releases page). Unzip it so that `piper\piper.exe` sits next to `echodrill.exe`, and put voice files (`.onnx` + `.onnx.json`) in a `piper-voices` folder next to `echodrill.exe`. **Voice → Which voice is used?** shows what EchoDrill found.
 
