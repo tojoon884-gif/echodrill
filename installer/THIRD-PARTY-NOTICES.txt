@@ -1,0 +1,45 @@
+EchoDrill installer - third-party software and data
+====================================================
+
+This installer contains EchoDrill and the following software and data made by
+others. Each keeps its own license. The license texts are installed in the
+"licenses" folder inside the EchoDrill installation folder.
+
+English-Korean dictionary (dict\echodrill-dict.tsv)
+  Built by EchoDrill's tools/build_dict.py from:
+  - Open English WordNet 2025, https://en-word.net/ (CC BY 4.0)
+  - English Wiktionary, https://en.wiktionary.org/, extracted by kaikki.org /
+    wiktextract (CC BY-SA 4.0)
+  Because it is adapted from Wiktionary, the dictionary file is shared under
+  CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+
+Qt 6 (user interface, video playback, speech)
+  Copyright (C) The Qt Company Ltd. and other contributors.
+  Used under the GNU Lesser General Public License version 3 (LGPLv3).
+  Qt is linked dynamically (Qt6*.dll), so you may replace these DLLs with your own build.
+  Source code: https://download.qt.io/official_releases/qt/
+
+FFmpeg libraries (avcodec, avformat, avutil, swresample, swscale)
+  Used by Qt Multimedia for video playback. LGPL version 2.1 or later.
+  Source code: https://ffmpeg.org/download.html
+
+Piper (optional "Piper voice" component, piper\)
+  Piper text-to-speech, Copyright (c) 2022 Michael Hansen. MIT License.
+  https://github.com/rhasspy/piper
+  It includes:
+  - eSpeak NG (espeak-ng.dll, espeak-ng-data), GNU General Public License version 3.
+    Source code: https://github.com/espeak-ng/espeak-ng
+  - ONNX Runtime (onnxruntime*.dll), Copyright (c) Microsoft Corporation. MIT License.
+
+LJSpeech Piper voice (piper-voices\en_US-ljspeech-medium.*)
+  Trained by Bryce Beattie on the LJ Speech Dataset, which is in the public domain.
+  https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/en/en_US/ljspeech/medium
+
+Lessac Piper voice (optional, downloaded during setup, not part of this installer)
+  Downloaded directly from https://huggingface.co/rhasspy/piper-voices when you
+  choose it. It was trained on the Blizzard 2013 Lessac data, which is licensed
+  for research use only:
+  https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html
+
+Microsoft Visual C++ Redistributable
+  Installed by setup if needed. Copyright (c) Microsoft Corporation.

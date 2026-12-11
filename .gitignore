@@ -2,6 +2,8 @@
 build/
 build-*/
 dist/
+installer/stage/
+installer/Output/
 
 # local files
 aqtinstall.log
