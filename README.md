@@ -7,7 +7,7 @@ A video player for translation practice. It opens in **Free play** mode, where i
 Ready-made builds are on the [latest release](https://github.com/tojoon884-gif/echodrill/releases/latest):
 
 - **Windows 10/11 (recommended):** download `EchoDrill-Setup-<version>.exe` and run it. It installs EchoDrill together with the English–Korean dictionary and the Piper voice, so click-a-word and **🔊 Read** work right away, offline. You can leave out the dictionary or Piper during setup, and tick the optional Lessac voice, which setup downloads. The installer isn't signed, so if Windows says "Windows protected your PC", click **More info → Run anyway**.
-- **Windows 10/11, without installing:** download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\echodrill.exe`. This is EchoDrill only. Add the dictionary and Piper yourself (see [Dictionary](#dictionary-click-a-word) and [Windows](#windows)).
+- **Windows 10/11, without installing:** download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\echodrill.exe`. This is EchoDrill only. Add the dictionary and Piper yourself (see [Dictionary](#dictionary-click-a-word) and [Piper without the installer](#piper-without-the-installer)).
 - **Linux Mint 22 / Ubuntu 24.04:** download `echodrill_<version>_amd64.deb`, then run `sudo apt install ./echodrill_*.deb`. EchoDrill appears in the menu.
 
 To make English subtitles from a video, use [SubMaker](https://github.com/tojoon884-gif/submaker).
@@ -32,6 +32,27 @@ The GStreamer packages let Qt play `.avi`. If you use Qt 6.5 or later with the F
 
 ## Windows
 
+### Install
+
+Run `EchoDrill-Setup-<version>.exe` from the [latest release](https://github.com/tojoon884-gif/echodrill/releases/latest). Setup asks for administrator rights, then installs to `C:\Program Files\EchoDrill`:
+
+| Part | Where | Component in setup |
+|---|---|---|
+| EchoDrill, Qt and video playback | `echodrill.exe` and DLLs | always |
+| English–Korean dictionary | `dict\echodrill-dict.tsv` | **English-Korean dictionary** (ticked) |
+| Piper voice engine | `piper\piper.exe` | **Piper human-like voice** (ticked) |
+| LJSpeech voice (US English, female) | `piper-voices\en_US-ljspeech-medium.onnx` | included with Piper |
+| Lessac voice (US English, female) | `piper-voices\en_US-lessac-medium.onnx` | optional, downloaded during setup (63 MB); research-only license, so for personal use |
+
+EchoDrill finds all of these next to `echodrill.exe` by itself, so there's nothing to set up afterwards. Open EchoDrill from the Start menu.
+
+- **The SmartScreen warning:** the installer isn't signed, so Windows may say "Windows protected your PC". Click **More info → Run anyway**.
+- **More voices:** download other voices from the [Piper voice samples page](https://rhasspy.github.io/piper-samples/) and put each `.onnx` file with its `.onnx.json` file in `C:\Program Files\EchoDrill\piper-voices` (this needs administrator rights). Then pick the voice in **Voice → Choose Piper voice…**.
+- **Your own dictionary:** if you build a dictionary with `tools/build_dict.py`, EchoDrill uses it instead of the bundled one. It's saved in `%LOCALAPPDATA%\EchoDrill\EchoDrill\dict`.
+- **Changing or removing it:** run setup again to add or remove parts, or uninstall EchoDrill in **Settings → Apps**. Uninstalling keeps your word list, ★ marks and settings.
+
+### Build from source
+
 EchoDrill also builds on Windows 10/11. You can get a Windows build in either of two ways:
 
 **A. Automatically on GitHub (no Windows PC needed).** Put the project in a GitHub repository. Then open **Actions → Windows build → Run workflow**. A few minutes later, download `EchoDrill-windows-x64.zip` from the finished run. Pushing a tag such as `v0.1` also attaches the zip to a release.
@@ -49,9 +70,27 @@ build-windows.bat
 
 The result is `dist\EchoDrill\bin\echodrill.exe` with all the Qt files it needs. Copy the whole `dist\EchoDrill` folder to use it on another PC. Video plays through Qt's built-in FFmpeg, so `.avi` files need no extra codecs.
 
-**Windows installer:** `installer\make-installer.ps1` builds `EchoDrill-Setup-<version>.exe` with Inno Setup from the release zip, the dictionary, Piper and the LJSpeech voice. The script's header lists what to download first.
+### Build the installer
 
-**Read on Windows:** If Piper isn't installed, Read uses the voices that come with Windows. For a human-like voice, download Piper for Windows (`piper_windows_amd64.zip` from the Piper releases page). Unzip it so that `piper\piper.exe` sits next to `echodrill.exe`, and put voice files (`.onnx` + `.onnx.json`) in a `piper-voices` folder next to `echodrill.exe`. **Voice → Which voice is used?** shows what EchoDrill found.
+`installer\make-installer.ps1` builds `EchoDrill-Setup-<version>.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`). It collects:
+- the release zip
+- the dictionary you built with `tools/build_dict.py`
+- Piper for Windows
+- the LJSpeech voice
+- the license texts
+
+It then compiles `installer\EchoDrill.iss`. The script's header lists what to download first. For example:
+
+```powershell
+.\installer\make-installer.ps1 -EchoDrillDir <unzipped release>\EchoDrill -PiperDir <unzipped Piper>\piper `
+    -VoiceDir <ljspeech voice folder> -PiperLicenseDir <license folder> -Version 0.3
+```
+
+The result is `installer\Output\EchoDrill-Setup-<version>.exe`. Upload it to the release with `gh release upload v<version> installer\Output\EchoDrill-Setup-<version>.exe`.
+
+### Piper without the installer
+
+If you use the zip or your own build, Read uses the voices that come with Windows until you add Piper. For a human-like voice, download Piper for Windows (`piper_windows_amd64.zip` from the [Piper releases page](https://github.com/rhasspy/piper/releases/tag/2023.11.14-2)). Unzip it so that `piper\piper.exe` sits next to `echodrill.exe`, and put voice files (`.onnx` + `.onnx.json`) in a `piper-voices` folder next to `echodrill.exe`. **Voice → Which voice is used?** shows what EchoDrill found.
 
 ## Dictionary: click a word
 
