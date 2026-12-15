@@ -1,7 +1,7 @@
 @echo off
 rem Build EchoDrill on a Windows PC.
 rem Needs: Visual Studio 2022 ("Desktop development with C++"), and Qt 6.5 or later for
-rem MSVC 2022 64-bit with the Qt Multimedia and Qt Speech modules (Qt Online Installer).
+rem MSVC 2022 64-bit with the Qt Multimedia, Qt Network, and (optionally) Qt Speech modules (Qt Online Installer).
 rem Set QTDIR to your Qt folder if it is not the one below.
 
 if "%QTDIR%"=="" set QTDIR=C:\Qt\6.8.3\msvc2022_64

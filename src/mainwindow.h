@@ -21,9 +21,12 @@ class QSpinBox;
 class QStackedWidget;
 class QTimer;
 class QProcess;
+class QNetworkAccessManager;
+class QNetworkReply;
 class QTextToSpeech;
 class QToolButton;
 class QVideoWidget;
+class MicDialog;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -75,12 +78,15 @@ private:
     QString wordListPath() const;
     void saveWord(const QString& word, const QString& meaning);
     void showWordList();
-    bool speakWithPiper(const QString& text, double speed);
+    bool speakWithChatterbox(const QString& text, double speed);
+    void configureChatterbox();
     void playTtsFile(const QString& wav, double speed);
-    void choosePiperVoice();
-    QString piperExe() const;
-    QString piperModel() const;
     QString currentEnglish() const;
+    static QString speechText(const QString& english);  // one line of plain speech: no dashes or ♪
+
+    // Mic: say the sentence and see how well it came across (micdialog.h)
+    void openMic();
+    void playClip(int first, int last);  // play lines first..last once, then pause
     void setMode(Mode m);
 
     // A-B loop
@@ -159,9 +165,13 @@ private:
     // text-to-speech: Qt TextToSpeech when built with it, else spd-say / espeak-ng
     QTextToSpeech* tts_ = nullptr;
     QProcess* ttsProc_ = nullptr;
-    QProcess* piperProc_ = nullptr;     // Piper neural voice (human-like), preferred when installed
-    QMediaPlayer* ttsPlayer_ = nullptr; // plays Piper's WAV output
+    QNetworkAccessManager* chatterboxNetwork_ = nullptr;
+    QNetworkReply* chatterboxReply_ = nullptr;
+    QMediaPlayer* ttsPlayer_ = nullptr; // plays generated Chatterbox WAV output
     QAudioOutput* ttsAudio_ = nullptr;
+
+    MicDialog* mic_ = nullptr;
+    qint64 clipStopMs_ = -1;   // playClip: pause here (-1 = not playing a Mic clip)
 
     qint64 loopA_ = -1, loopB_ = -1;
     bool loopRepeat_ = false;  // true: jump back to A at B; false: pause at B

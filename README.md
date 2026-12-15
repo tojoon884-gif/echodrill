@@ -4,13 +4,10 @@ A video player for translation practice. It opens in **Free play** mode, where i
 
 ## Download
 
-Ready-made builds are on the [latest release](https://github.com/tojoon884-gif/echodrill/releases/latest):
+Ready-made builds are on the [Releases page](https://github.com/tojoon884-gif/echodrill/releases):
 
-- **Windows 10/11 (recommended):** download `EchoDrill-Setup-<version>.exe` and run it. It installs EchoDrill together with the English–Korean dictionary and the Piper voice, so click-a-word and **🔊 Read** work right away, offline. You can leave out the dictionary or Piper during setup, and tick the optional Lessac voice, which setup downloads. The installer isn't signed, so if Windows says "Windows protected your PC", click **More info → Run anyway**.
-- **Windows 10/11, without installing:** download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\echodrill.exe`. This is EchoDrill only. Add the dictionary and Piper yourself (see [Dictionary](#dictionary-click-a-word) and [Piper without the installer](#piper-without-the-installer)).
 - **Linux Mint 22 / Ubuntu 24.04:** download `echodrill_<version>_amd64.deb`, then run `sudo apt install ./echodrill_*.deb`. EchoDrill appears in the menu.
-
-To make English subtitles from a video, use [SubMaker](https://github.com/tojoon884-gif/submaker).
+- **Windows 10/11:** download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\bin\echodrill.exe`.
 
 ## Build (Ubuntu / Debian)
 
@@ -32,27 +29,6 @@ The GStreamer packages let Qt play `.avi`. If you use Qt 6.5 or later with the F
 
 ## Windows
 
-### Install
-
-Run `EchoDrill-Setup-<version>.exe` from the [latest release](https://github.com/tojoon884-gif/echodrill/releases/latest). Setup asks for administrator rights, then installs to `C:\Program Files\EchoDrill`:
-
-| Part | Where | Component in setup |
-|---|---|---|
-| EchoDrill, Qt and video playback | `echodrill.exe` and DLLs | always |
-| English–Korean dictionary | `dict\echodrill-dict.tsv` | **English-Korean dictionary** (ticked) |
-| Piper voice engine | `piper\piper.exe` | **Piper human-like voice** (ticked) |
-| LJSpeech voice (US English, female) | `piper-voices\en_US-ljspeech-medium.onnx` | included with Piper |
-| Lessac voice (US English, female) | `piper-voices\en_US-lessac-medium.onnx` | optional, downloaded during setup (63 MB); research-only license, so for personal use |
-
-EchoDrill finds all of these next to `echodrill.exe` by itself, so there's nothing to set up afterwards. Open EchoDrill from the Start menu.
-
-- **The SmartScreen warning:** the installer isn't signed, so Windows may say "Windows protected your PC". Click **More info → Run anyway**.
-- **More voices:** download other voices from the [Piper voice samples page](https://rhasspy.github.io/piper-samples/) and put each `.onnx` file with its `.onnx.json` file in `C:\Program Files\EchoDrill\piper-voices` (this needs administrator rights). Then pick the voice in **Voice → Choose Piper voice…**.
-- **Your own dictionary:** if you build a dictionary with `tools/build_dict.py`, EchoDrill uses it instead of the bundled one. It's saved in `%LOCALAPPDATA%\EchoDrill\EchoDrill\dict`.
-- **Changing or removing it:** run setup again to add or remove parts, or uninstall EchoDrill in **Settings → Apps**. Uninstalling keeps your word list, ★ marks and settings.
-
-### Build from source
-
 EchoDrill also builds on Windows 10/11. You can get a Windows build in either of two ways:
 
 **A. Automatically on GitHub (no Windows PC needed).** Put the project in a GitHub repository. Then open **Actions → Windows build → Run workflow**. A few minutes later, download `EchoDrill-windows-x64.zip` from the finished run. Pushing a tag such as `v0.1` also attaches the zip to a release.
@@ -70,27 +46,42 @@ build-windows.bat
 
 The result is `dist\EchoDrill\bin\echodrill.exe` with all the Qt files it needs. Copy the whole `dist\EchoDrill` folder to use it on another PC. Video plays through Qt's built-in FFmpeg, so `.avi` files need no extra codecs.
 
-### Build the installer
+**Read on Windows:** Start your local Chatterbox TTS Server first. EchoDrill connects to `http://127.0.0.1:8004` by default; use **Voice → Chatterbox settings…** to change the URL or voice filename.
 
-`installer\make-installer.ps1` builds `EchoDrill-Setup-<version>.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`). It collects:
-- the release zip
-- the dictionary you built with `tools/build_dict.py`
-- Piper for Windows
-- the LJSpeech voice
-- the license texts
+## Mic: check your pronunciation
 
-It then compiles `installer\EchoDrill.iss`. The script's header lists what to download first. For example:
+Click **🎤 Mic** (next to 🔊 Read, or **Mic → Practice with the microphone…**) to open the Mic window for the sentence on screen. Press **🎤 Record** (or Space) and say the sentence. Recording stops by itself 2 seconds after you stop talking, or press Space again. Short pauses in the middle of a sentence, and the click of the key or button that starts it, don't stop it. Untick **Stop by itself when I stop talking** to always stop it yourself.
 
-```powershell
-.\installer\make-installer.ps1 -EchoDrillDir <unzipped release>\EchoDrill -PiperDir <unzipped Piper>\piper `
-    -VoiceDir <ljspeech voice folder> -PiperLicenseDir <license folder> -Version 0.3
+EchoDrill then shows:
+
+- **A score out of 100**, with a short verdict.
+- **What a listener hears:** the words the speech recognizer caught. It isn't told the sentence, so this is roughly what someone who doesn't know the line would understand. Words it heard differently are red; words it was unsure of are orange.
+- **Your sentence, word by word:** green = clear, orange = almost right or unclear, red = heard as a different word, grey and struck through = not heard. Below that, a short list of the words to work on ("*sells* sounded like *tells*").
+
+**▶ My voice** (P) plays your recording back. **🎬 Clip** (C) plays the line from the video and **🔊 Read** (T) speaks it, so you can compare. ◀ / ▶ (← / →) move to the previous or next line; in Practice mode the main window follows. Tick **Hide the English until I've spoken** to say the line from the Korean first.
+
+The score is word-based: a word counts fully when it is heard as written and the recognizer is sure of it, and half when it is almost right or unclear. Extra words lower the score a little. Numbers match either way ("2" = "two"), and case, punctuation and apostrophes are ignored.
+
+**Setup:** the Mic window uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp) to recognize speech, offline. It needs `whisper-cli` and a model file:
+
+```bash
+git clone https://github.com/ggml-org/whisper.cpp && cd whisper.cpp
+cmake -B build && cmake --build build -j --config Release
+./models/download-ggml-model.sh small.en     # Windows: models\download-ggml-model.cmd small.en
 ```
 
-The result is `installer\Output\EchoDrill-Setup-<version>.exe`. Upload it to the release with `gh release upload v<version> installer\Output\EchoDrill-Setup-<version>.exe`.
+EchoDrill looks for `whisper-cli` next to `echodrill`, in a `whisper.cpp` folder next to it or in any folder above it (EchoDrill and whisper.cpp side by side works), in your home folder, and on the PATH. It uses `ggml-small.en.bin` if it finds it; `base.en` is faster and `medium.en` is more exact (and about three times slower). To pick them yourself, use **Mic → whisper settings…**; leaving a field as it was found keeps EchoDrill choosing by itself.
 
-### Piper without the installer
+**Speed.** Only the length of your recording is processed (whisper's `-ac` option, never less than a 10-second window), which makes a check 2–3 times faster than whisper's usual 30-second window. A graphics card helps much more: build whisper.cpp with CUDA (NVIDIA) or Vulkan in a `build-cuda` or `build-vulkan` folder and EchoDrill uses it automatically. The line at the bottom of the Mic window says whether whisper runs on the graphics card or the processor, and each result says how long the check took. If the graphics-card build fails, EchoDrill checks with the next whisper-cli it finds instead.
 
-If you use the zip or your own build, Read uses the voices that come with Windows until you add Piper. For a human-like voice, download Piper for Windows (`piper_windows_amd64.zip` from the [Piper releases page](https://github.com/rhasspy/piper/releases/tag/2023.11.14-2)). Unzip it so that `piper\piper.exe` sits next to `echodrill.exe`, and put voice files (`.onnx` + `.onnx.json`) in a `piper-voices` folder next to `echodrill.exe`. **Voice → Which voice is used?** shows what EchoDrill found.
+```bat
+rem Windows, NVIDIA card: from a "x64 Native Tools Command Prompt for VS 2022", in the whisper.cpp folder.
+rem CMAKE_CUDA_ARCHITECTURES is your card's compute capability without the dot (GTX 970: 52, RTX 3060: 86).
+cmake -B build-cuda -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=52
+cmake --build build-cuda --target whisper-cli
+```
+
+**Checking the scoring from a terminal:** `./build/pronounce_check` runs the built-in checks, `./build/pronounce_check "the sentence" "what was heard"` scores one pair, and `./build/pronounce_check --wav recording.wav` shows when auto-stop would end a recording of that file (16-bit WAV).
 
 ## Dictionary: click a word
 
@@ -138,6 +129,7 @@ You can also load a subtitle file from **File → Load English/Korean subtitle�
 | R | Replay clip | |
 | H | Mark / unmark as hard (★) | Mark / unmark as hard (★) |
 | T / 🔊 Read | Speak the English sentence with a computer voice | Speak the English sentence with a computer voice |
+| 🎤 Mic | Open the Mic window: say the sentence and see your score | Open the Mic window: say the sentence and see your score |
 | E | Show / hide English text | Show / hide English text |
 | V | Hide / show video before reveal | |
 | `[` `]` `\` | Loop start / loop end / clear loop | **Set A** / **Set B** / **Clear** buttons |
@@ -183,15 +175,10 @@ sudo cmake --install build            # installs to /usr/local: program, menu en
 - If Qt's TextToSpeech module is installed, EchoDrill uses it: `aqt install-qt linux desktop <version> linux_gcc_64 -m qtmultimedia qtspeech -O ~/Qt`, then reconfigure with CMake. On Linux it speaks through speech-dispatcher (`sudo apt install speech-dispatcher`).
 - Otherwise it runs `espeak-ng` (`sudo apt install espeak-ng`) or `spd-say`.
 
-### Human-like voice with Piper (recommended)
+### Natural voice with Chatterbox TTS Server (recommended)
 
-Piper is a free, offline neural voice engine. If it's installed, EchoDrill uses it before any other voice.
+EchoDrill connects to the local Chatterbox TTS Server through its OpenAI-compatible API. Start the server first (the Windows installation in `C:\Chatterbox-TTS-Server-2.0.0` can be launched with its `start.bat` or the server's normal launcher). The default server address used by EchoDrill is `http://127.0.0.1:8004`.
 
-```bash
-sudo apt install pipx && pipx install piper-tts
-mkdir -p ~/.local/share/piper/voices && cd ~/.local/share/piper/voices
-wget https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx
-wget https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json
-```
+In EchoDrill, open **Voice → Chatterbox settings…** to change the server URL or select a voice filename. Leave the voice field blank to use the server's configured default voice. **Voice → Which voice is used?** displays the current connection settings. Audio is cached locally, so repeating a sentence is immediate. The Read speed setting is applied during playback.
 
-To use a different voice, put another `.onnx` file and its `.onnx.json` file in the same folder and pick it in **Voice → Choose Piper voice…**. **Voice → Which voice is used?** shows what EchoDrill found. Each spoken sentence is cached, so pressing Read again on the same line plays instantly.
+The API endpoint is `POST /v1/audio/speech` and EchoDrill requests WAV output. If Chatterbox is not running, start it and check the server URL in the Voice menu.

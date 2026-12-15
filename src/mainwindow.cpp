@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "micdialog.h"
 
 #include <QAction>
 #include <QAudio>
@@ -28,10 +29,17 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -193,6 +201,9 @@ void MainWindow::buildUi() {
     auto* readBtn = mkBtn("🔊 Read (T)");
     readBtn->setToolTip("Speak the English sentence with a computer voice (T)");
     connect(readBtn, &QPushButton::clicked, this, &MainWindow::readEnglish);
+    auto* micBtn = mkBtn("🎤 Mic");
+    micBtn->setToolTip("Say the sentence into the microphone and see how well it came across");
+    connect(micBtn, &QPushButton::clicked, this, &MainWindow::openMic);
     revealBtn_->setMinimumWidth(160);
     connect(prevBtn_, &QPushButton::clicked, this, [this] { step(-1); });
     connect(nextBtn_, &QPushButton::clicked, this, [this] { step(+1); });
@@ -249,6 +260,7 @@ void MainWindow::buildUi() {
     btnRow->addWidget(loopBox_);
     btnRow->addWidget(hardBtn_);
     btnRow->addWidget(readBtn);
+    btnRow->addWidget(micBtn);
     btnRow->addStretch();
     btnRow->addWidget(freeBtn_);
     btnRow->addWidget(practiceBtn_);
@@ -345,6 +357,7 @@ void MainWindow::buildUi() {
             player_->setPosition(std::max<qint64>(0, items_[idx].startMs - kPreRollMs));
             player_->play();
             cur_ = idx;
+            if (mic_ && mic_->isVisible()) mic_->setLine(idx, idx);
         } else {
             showItem(idx);
         }
@@ -399,7 +412,7 @@ void MainWindow::buildMenus() {
     act(words, "&Dictionary…", [this] { showDictionaryInfo(); });
 
     auto* voice = menuBar()->addMenu("&Voice");
-    act(voice, "Choose &Piper voice…", [this] { choosePiperVoice(); });
+    act(voice, "Chatterbox &settings…", [this] { configureChatterbox(); });
 
     // Read volume: a slider right inside the menu, relative to the video's volume
     {
@@ -432,23 +445,19 @@ void MainWindow::buildMenus() {
         voice->addSeparator();
     }
     act(voice, "&Which voice is used?", [this] {
-        const QString exe = piperExe(), model = piperModel();
-        QString msg;
-        if (!exe.isEmpty() && !model.isEmpty())
-            msg = "Piper (human-like)\n\nProgram: " + exe + "\nVoice: " + model;
-        else
-            msg = QString("Computer voice (system speech).\n\nFor a human-like voice install Piper:\n"
-#ifdef Q_OS_WIN
-                          "  unzip Piper for Windows into a folder named piper next to echodrill.exe\n"
-                          "  (or: pipx install piper-tts)\nand put a voice (.onnx + .onnx.json) in\n  ") +
-                  QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/piper-voices") +
-#else
-                          "  pipx install piper-tts\nand put a voice (.onnx + .onnx.json) in\n  ") +
-                  QDir::homePath() + "/.local/share/piper/voices" +
-#endif
-                  "\n\nPiper program: " + (exe.isEmpty() ? "not found" : QDir::toNativeSeparators(exe)) +
-                  "\nVoice file: " + (model.isEmpty() ? "not found" : QDir::toNativeSeparators(model));
-        QMessageBox::information(this, "Read voice", msg);
+        const QString url = QSettings().value("tts/chatterboxUrl", "http://127.0.0.1:8004").toString();
+        const QString voiceName = QSettings().value("tts/chatterboxVoice").toString();
+        QMessageBox::information(this, "Read voice",
+            "Chatterbox TTS Server\n\nAPI: " + url + "/v1/audio/speech\nVoice: " +
+            (voiceName.isEmpty() ? "Server default" : voiceName) +
+            "\n\nStart Chatterbox-TTS-Server before using Read.");
+    });
+
+    auto* micMenu = menuBar()->addMenu("&Mic");
+    act(micMenu, "🎤 &Practice with the microphone…", [this] { openMic(); });
+    act(micMenu, "&whisper settings…", [this] {
+        openMic();
+        mic_->chooseWhisper();
     });
 
     auto* help = menuBar()->addMenu("&Help");
@@ -558,9 +567,32 @@ void MainWindow::chooseVideo() {
     if (start.isEmpty() || !QFileInfo::exists(start))
         start = QDir::homePath() + "/project/english_practice/videos";
     if (!QFileInfo::exists(start)) start = QDir::homePath();
-    const QString f = QFileDialog::getOpenFileName(this, "Open video", start,
-                                                   "Videos (" + kVideoFilter.join(' ') + ");;All files (*)");
-    if (!f.isEmpty()) openVideo(f);
+    //const QString f = QFileDialog::getOpenFileName(this, "Open video", start,
+    //                                               "Videos (" + kVideoFilter.join(' ') + ");;All files (*)");
+    //if (!f.isEmpty()) openVideo(f);
+
+    QFileDialog dialog(this, "Open video", start);
+
+    dialog.setOption(QFileDialog::DontUseNativeDialog, true);
+    dialog.setFileMode(QFileDialog::ExistingFile);
+    dialog.setAcceptMode(QFileDialog::AcceptOpen);
+
+    dialog.setNameFilter(
+       "Videos (" + kVideoFilter.join(' ') + ");;All files (*)"
+    );
+
+    dialog.setMinimumSize(850, 550);
+
+    if (auto* edit = dialog.findChild<QLineEdit*>("fileNameEdit")) {
+        edit->setTextMargins(8, 2, 8, 2);
+        edit->setMinimumHeight(30);
+    }
+
+    if (dialog.exec() == QDialog::Accepted) {
+        const QStringList files = dialog.selectedFiles();
+        if (!files.isEmpty())
+           openVideo(files.first());
+    }
 }
 
 void MainWindow::openVideo(const QString& path) {
@@ -721,6 +753,7 @@ void MainWindow::showRange(int first, int last) {
     updateCover();
     saveProgress();
     updateStatus();
+    if (mic_ && mic_->isVisible()) mic_->setLine(cur_, end);
 }
 
 void MainWindow::reveal() {
@@ -810,9 +843,12 @@ void MainWindow::practiceSelection() {
 
 QString MainWindow::currentEnglish() const {
     if (cur_ < 0 || cur_ >= int(items_.size())) return {};
+    return speechText(mode_ == Mode::Practice ? rangeText(true) : q(items_[cur_].english));
+}
+
+QString MainWindow::speechText(const QString& english) {
     // one line of plain speech: drop dialogue dashes and music marks
     QStringList parts;
-    const QString english = mode_ == Mode::Practice ? rangeText(true) : q(items_[cur_].english);
     for (QString line : english.split('\n')) {
         line.remove(QChar(0x266A));  // ♪
         line = line.trimmed();
@@ -822,12 +858,39 @@ QString MainWindow::currentEnglish() const {
     return parts.join(' ');
 }
 
+/*
 void MainWindow::readEnglish() {
     const QString text = currentEnglish();
     if (text.isEmpty()) {
         statusBar()->showMessage("No English sentence here to read.", 4000);
         return;
     }
+    speakText(text);
+}*/
+/*
+void MainWindow::readEnglish() {
+    QMessageBox::information(
+        this,
+        "Read Test",
+        "The Read button is responding."
+    );
+
+    speakText("Hello. Welcome to EchoDrill. "
+              "Let's practice English together.");
+}
+*/
+void MainWindow::readEnglish() {
+    const QString text = currentEnglish();
+
+    if (text.isEmpty()) {
+        QMessageBox::information(
+            this,
+            "Read",
+            "No English sentence is available to read."
+        );
+        return;
+    }
+
     speakText(text);
 }
 
@@ -837,7 +900,7 @@ void MainWindow::speakText(const QString& text) {
     const double speed = speed_->currentData().toDouble();  // follow the speed setting
     statusBar()->showMessage("🔊 " + text, 6000);
 
-    if (speakWithPiper(text, speed)) return;  // human-like voice if Piper is installed
+    if (speakWithChatterbox(text, speed)) return;  // Chatterbox neural voice via local API
 
 #ifdef ECHODRILL_HAVE_QTTTS
     if (!tts_ && !QTextToSpeech::availableEngines().isEmpty()) {
@@ -902,125 +965,88 @@ void MainWindow::speakText(const QString& text) {
     }
 }
 
-// Piper: https://github.com/OHF-Voice/piper1-gpl  (pipx install piper-tts)
-// Another program called "piper" (a gaming-mouse settings app) is often installed
-// system-wide, so each candidate is checked to be the Piper voice program.
-static bool isPiperTts(const QString& exe) {
-    static QHash<QString, bool> known;  // check each path only once
-    if (auto it = known.constFind(exe); it != known.constEnd()) return *it;
-    QProcess p;
-    p.start(exe, {"--help"});
-    bool ok = p.waitForFinished(8000);
-    const QString help = QString::fromLocal8Bit(p.readAllStandardOutput() + p.readAllStandardError());
-    ok = ok && help.contains("model", Qt::CaseInsensitive) &&
-         (help.contains("output", Qt::CaseInsensitive) || help.contains("wav", Qt::CaseInsensitive));
-    if (p.state() != QProcess::NotRunning) { p.kill(); p.waitForFinished(1000); }
-    known.insert(exe, ok);
-    return ok;
-}
-
-QString MainWindow::piperExe() const {
-    const QString home = QDir::homePath();
-    const QString app = QCoreApplication::applicationDirPath();
-#ifdef Q_OS_WIN
-    const QString exe = "piper.exe";
-    QStringList candidates = {QSettings().value("tts/piperExe").toString(),
-                              app + "/piper/piper.exe",  // Piper for Windows unzipped next to EchoDrill
-                              app + "/piper.exe",
-                              home + "/.local/bin/piper.exe",  // pipx install piper-tts
-                              home + "/pipx/venvs/piper-tts/Scripts/piper.exe"};
-#else
-    const QString exe = "piper";
-    QStringList candidates = {QSettings().value("tts/piperExe").toString(),
-                              app + "/piper/piper",
-                              home + "/.local/bin/piper",
-                              home + "/.local/share/pipx/venvs/piper-tts/bin/piper",
-                              home + "/.local/pipx/venvs/piper-tts/bin/piper"};
-#endif
-    // then every piper on the PATH, in order
-    for (const QString& dir : qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts))
-        candidates << dir + "/" + exe;
-    for (const QString& c : candidates) {
-        if (c.isEmpty() || !QFileInfo(c).isFile() || !QFileInfo(c).isExecutable()) continue;
-        if (isPiperTts(c)) return QFileInfo(c).absoluteFilePath();
+// Chatterbox TTS Server v2 exposes an OpenAI-compatible binary WAV endpoint.
+void MainWindow::configureChatterbox() {
+    QSettings settings;
+    const QString oldUrl = settings.value("tts/chatterboxUrl", "http://127.0.0.1:8004").toString();
+    bool ok = false;
+    QString url = QInputDialog::getText(this, "Chatterbox settings", "Server URL:",
+                                        QLineEdit::Normal, oldUrl, &ok);
+    if (!ok) return;
+    url = url.trimmed();
+    while (url.endsWith('/')) url.chop(1);
+    if (url.isEmpty()) url = "http://127.0.0.1:8004";
+    if (!QUrl(url).isValid() || ( !url.startsWith("http://") && !url.startsWith("https://"))) {
+        QMessageBox::warning(this, "Chatterbox settings", "Enter a valid http:// or https:// server URL.");
+        return;
     }
-    return {};
+    QString voice = QInputDialog::getText(this, "Chatterbox settings",
+        "Voice filename (leave blank to use the server default):", QLineEdit::Normal,
+        settings.value("tts/chatterboxVoice").toString(), &ok);
+    if (!ok) return;
+    settings.setValue("tts/chatterboxUrl", url);
+    settings.setValue("tts/chatterboxVoice", voice.trimmed());
+    statusBar()->showMessage("Chatterbox settings saved.", 5000);
 }
 
-QString MainWindow::piperModel() const {
-    const QString saved = QSettings().value("tts/piperModel").toString();
-    if (!saved.isEmpty() && QFileInfo::exists(saved)) return saved;
-    const QString home = QDir::homePath();
-    const QString app = QCoreApplication::applicationDirPath();
-    for (const QString& d : {app + "/piper-voices", app + "/piper/voices",
-                             home + "/.local/share/piper/voices", home + "/.local/share/piper",
-                             home + "/piper-voices", home + "/project/english_practice/piper-voices"}) {
-        const QFileInfoList models = QDir(d).entryInfoList({"en_*.onnx"}, QDir::Files, QDir::Name);
-        if (!models.isEmpty()) return models.first().absoluteFilePath();
-    }
-    return {};
-}
+bool MainWindow::speakWithChatterbox(const QString& text, double speed) {
+    const QString baseUrl = QSettings().value("tts/chatterboxUrl", "http://127.0.0.1:8004").toString();
+    if (baseUrl.trimmed().isEmpty()) return false;
+    const QString voice = QSettings().value("tts/chatterboxVoice").toString().trimmed();
 
-void MainWindow::choosePiperVoice() {
-    QString start = piperModel();
-    if (start.isEmpty()) {
-        start = QCoreApplication::applicationDirPath() + "/piper-voices";
-        if (!QFileInfo::exists(start)) start = QDir::homePath() + "/.local/share/piper/voices";
-    }
-    const QString f = QFileDialog::getOpenFileName(this, "Choose a Piper voice", start, "Piper voices (*.onnx)");
-    if (f.isEmpty()) return;
-    QSettings().setValue("tts/piperModel", f);
-    statusBar()->showMessage("Voice: " + QFileInfo(f).completeBaseName(), 6000);
-}
-
-// Returns false if Piper isn't available, so the caller can fall back to another voice.
-bool MainWindow::speakWithPiper(const QString& text, double speed) {
-    const QString exe = piperExe();
-    const QString model = piperModel();
-    if (exe.isEmpty() || model.isEmpty()) return false;
-
-    // Each sentence is synthesized once and cached, so repeats are instant.
-    QDir cache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/tts");
+    QDir cache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/tts-chatterbox");
     cache.mkpath(".");
-    const QString key = QString(QCryptographicHash::hash((QFileInfo(model).fileName() + "|" + text).toUtf8(),
-                                                         QCryptographicHash::Sha1).toHex());
+    const QString keyInput = baseUrl + "|" + voice + "|" + text;
+    const QString key = QString(QCryptographicHash::hash(keyInput.toUtf8(), QCryptographicHash::Sha1).toHex());
     const QString wav = cache.filePath(key + ".wav");
     if (QFileInfo(wav).size() > 1000) {
         playTtsFile(wav, speed);
         return true;
     }
 
-    if (piperProc_) {
-        piperProc_->disconnect(this);
-        piperProc_->kill();
-        piperProc_->deleteLater();
-        piperProc_ = nullptr;
+    if (chatterboxReply_) {
+        disconnect(chatterboxReply_, nullptr, this, nullptr);
+        chatterboxReply_->abort();
+        chatterboxReply_->deleteLater();
+        chatterboxReply_ = nullptr;
     }
-    statusBar()->showMessage("🔊 Preparing voice… " + text, 15000);
-    const QString part = cache.filePath(key + ".part.wav");
-    piperProc_ = new QProcess(this);
-    connect(piperProc_, &QProcess::finished, this, [this, wav, part, speed](int code, QProcess::ExitStatus st) {
-        const QString err = QString::fromLocal8Bit(piperProc_->readAllStandardError()).trimmed();
-        piperProc_->deleteLater();
-        piperProc_ = nullptr;
-        if (st == QProcess::NormalExit && code == 0 && QFileInfo(part).size() > 1000) {
-            QFile::remove(wav);
-            QFile::rename(part, wav);
-            playTtsFile(wav, speed);
-        } else {
-            QFile::remove(part);
-            statusBar()->showMessage("Piper failed: " + err.right(300), 10000);
+    if (!chatterboxNetwork_) chatterboxNetwork_ = new QNetworkAccessManager(this);
+
+    QJsonObject body;
+    body.insert("model", "chatterbox");
+    body.insert("input", text);
+    body.insert("response_format", "wav");
+    if (!voice.isEmpty()) body.insert("voice", voice);
+
+    QNetworkRequest request(QUrl(baseUrl + "/v1/audio/speech"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setRawHeader("Accept", "audio/wav");
+    request.setTransferTimeout(180000);
+    chatterboxReply_ = chatterboxNetwork_->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    QNetworkReply* reply = chatterboxReply_;
+    statusBar()->showMessage("🔊 Chatterbox is generating speech…", 30000);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, wav, speed] {
+        if (chatterboxReply_ != reply) { reply->deleteLater(); return; }
+        chatterboxReply_ = nullptr;
+        const QByteArray audio = reply->readAll();
+        const auto error = reply->error();
+        const QString errorText = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toString()
+            + " " + reply->errorString();
+        reply->deleteLater();
+        if (error != QNetworkReply::NoError || audio.size() < 1000 ||
+            !audio.startsWith("RIFF")) {
+            statusBar()->showMessage("Chatterbox request failed: " + errorText +
+                ". Check that the server is running and its URL is correct.", 12000);
+            return;
         }
+        QFile out(wav);
+        if (!out.open(QIODevice::WriteOnly) || out.write(audio) != audio.size()) {
+            statusBar()->showMessage("Could not save Chatterbox audio cache.", 8000);
+            return;
+        }
+        out.close();
+        playTtsFile(wav, speed);
     });
-    connect(piperProc_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
-        if (e != QProcess::FailedToStart || !piperProc_) return;
-        piperProc_->deleteLater();
-        piperProc_ = nullptr;
-        statusBar()->showMessage("Could not start Piper.", 8000);
-    });
-    piperProc_->start(exe, {"-m", model, "-f", part});  // short flags work in all Piper versions
-    piperProc_->write(text.toUtf8() + "\n");  // Piper reads the text from stdin
-    piperProc_->closeWriteChannel();
     return true;
 }
 
@@ -1165,6 +1191,12 @@ void MainWindow::jump(qint64 pos) {
 }
 
 void MainWindow::onTick() {
+    if (clipStopMs_ >= 0 && !(seekClock_.isValid() && seekClock_.elapsed() < 250) &&
+        player_->position() >= clipStopMs_) {  // a Mic clip has played to its end
+        clipStopMs_ = -1;
+        player_->pause();
+        return;
+    }
     if (loopB_ < 0) return;
     if (mode_ == Mode::Free && continue_) return;  // Continue: play on past B
     if (seekClock_.isValid() && seekClock_.elapsed() < 250) return;
@@ -1580,4 +1612,66 @@ float MainWindow::readLinear() const {
         return QAudio::convertVolume(v, QAudio::LogarithmicVolumeScale, QAudio::LinearVolumeScale);
     };
     return lin(volume_->value() / 100.0f) * lin(voiceVolume_ / 100.0f);
+}
+
+// ---------------------------------------------------------------- Mic
+
+void MainWindow::openMic() {
+    if (!mic_) {
+        MicDialog::Hooks h;
+        h.lineCount = [this] { return int(items_.size()); };
+        auto range = [this](int first, int last, bool english) {
+            QStringList lines;
+            for (int i = std::max(0, first); i <= last && i < int(items_.size()); ++i) {
+                const QString t = q(english ? items_[i].english : items_[i].korean).trimmed();
+                if (!t.isEmpty()) lines << t;
+            }
+            return lines.join('\n');
+        };
+        h.english = [range](int first, int last) { return speechText(range(first, last, true)); };
+        h.korean = [range](int first, int last) { return range(first, last, false); };
+        h.goTo = [this](int first, int last) {
+            if (mode_ == Mode::Practice) {
+                showRange(first, last);
+            } else {
+                player_->pause();
+                clipStopMs_ = -1;
+                cur_ = first;
+                if (first < list_->count()) {
+                    list_->setCurrentRow(first);
+                    list_->scrollToItem(list_->currentItem(), QAbstractItemView::PositionAtCenter);
+                }
+            }
+        };
+        h.playClip = [this](int first, int last) { playClip(first, last); };
+        h.speak = [this](const QString& text) { speakText(text); };
+        h.pauseVideo = [this] {
+            clipStopMs_ = -1;
+            if (player_->playbackState() == QMediaPlayer::PlayingState) player_->pause();
+        };
+        mic_ = new MicDialog(h, this);
+    }
+    // start on the sentence on screen (a chunk in Practice)
+    int first = cur_ < 0 ? 0 : cur_;
+    int last = mode_ == Mode::Practice ? lastLine() : first;
+    if (items_.empty()) first = last = -1;
+    mic_->setLine(first, last);
+    if (mode_ == Mode::Free && player_->playbackState() == QMediaPlayer::PlayingState) player_->pause();
+    mic_->show();
+    mic_->raise();
+    mic_->activateWindow();
+}
+
+void MainWindow::playClip(int first, int last) {
+    if (items_.empty() || first < 0 || first >= int(items_.size())) return;
+    last = std::clamp(last, first, int(items_.size()) - 1);
+    if (mode_ == Mode::Practice) {
+        if (first != cur_ || last != lastLine()) showRange(first, last);
+        reveal();  // plays the clip once (or loops, with "Repeat the clip" on)
+        return;
+    }
+    player_->pause();
+    clipStopMs_ = items_[last].endMs + kPostRollMs;
+    jump(std::max<qint64>(0, items_[first].startMs - kPreRollMs));
+    player_->play();
 }

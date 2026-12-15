@@ -9,10 +9,12 @@ set(CMAKE_AUTOMOC ON)
 # the system code page (CP949 on Korean Windows) and those strings come out garbled.
 add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia MultimediaWidgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia MultimediaWidgets Network)
 
 # Subtitle parsing has no Qt dependency, so it can be tested on its own.
 add_library(subtitles STATIC src/subtitles.cpp src/subtitles.h)
+# Pronunciation scoring for the Mic window, also without Qt.
+add_library(pronounce STATIC src/pronounce.cpp src/pronounce.h src/voicedetect.cpp src/voicedetect.h)
 
 add_executable(echodrill
     src/main.cpp
@@ -20,8 +22,10 @@ add_executable(echodrill
     src/mainwindow.h
     src/dictionary.cpp
     src/dictionary.h
+    src/micdialog.cpp
+    src/micdialog.h
 )
-target_link_libraries(echodrill PRIVATE subtitles Qt6::Widgets Qt6::Multimedia Qt6::MultimediaWidgets)
+target_link_libraries(echodrill PRIVATE subtitles pronounce Qt6::Widgets Qt6::Multimedia Qt6::MultimediaWidgets Qt6::Network)
 
 # App icon (window / taskbar), built into the program
 qt_add_resources(echodrill "icons" PREFIX "/"
@@ -45,6 +49,10 @@ endif()
 
 # Command-line dictionary lookup: ./dictionary_check DICT.tsv went running I'm
 add_executable(dictionary_check tests/dictionary_check.cpp src/dictionary.cpp)
+
+# Command-line check of the Mic window's scoring: ./pronounce_check  (or: ./pronounce_check "sentence" "heard")
+add_executable(pronounce_check tests/pronounce_check.cpp)
+target_link_libraries(pronounce_check PRIVATE pronounce)
 
 # Command-line check: ./subtitle_check video.srt video.ko.srt
 add_executable(subtitle_check tests/subtitle_check.cpp)
