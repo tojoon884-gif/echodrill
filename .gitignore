@@ -8,4 +8,5 @@ installer/Output/
 # local files
 aqtinstall.log
 *.user
+*.bak
 CMakeLists.txt.user*
