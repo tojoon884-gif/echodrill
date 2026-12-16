@@ -6,7 +6,7 @@ A video player for translation practice. It opens in **Free play** mode, where i
 
 Ready-made builds are on the [latest release](https://github.com/tojoon884-gif/echodrill/releases/latest):
 
-- **Linux Mint 22 / Ubuntu 24.04:** download `echodrill_<version>_amd64.deb`, then run `sudo apt install ./echodrill_*.deb`. EchoDrill appears in the menu.
+- **Linux Mint 22 / Ubuntu 24.04:** this version has no ready-made package yet, so [build it from source](#build-ubuntu--debian). The older [v0.2 package](https://github.com/tojoon884-gif/echodrill/releases/tag/v0.2) (`echodrill_0.2_amd64.deb`, without Chatterbox or the Mic window) installs with `sudo apt install ./echodrill_0.2_amd64.deb`.
 - **Windows 10/11:** download `EchoDrill-Setup-<version>.exe` and run it, or download `EchoDrill-windows-x64.zip`, unzip it, and run `EchoDrill\echodrill.exe`. The installer isn't signed, so if Windows says "Windows protected your PC", click **More info → Run anyway**.
 
 ## Build (Ubuntu / Debian)
